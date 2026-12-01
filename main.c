@@ -1,152 +1,172 @@
 #define _CRT_SECURE_NO_WARNINGS
 
 #include <stdio.h>
-#include <math.h>
 #include <locale.h>
 
-#define FLOW_MIN 5.0
-#define FLOW_MAX 70.0
+#include "reactor_control.h"
+#include "file_processing.h"
+#include "statistics.h"
 
-#define FLOW_LOW_BOUND 20.0
-#define FLOW_HIGH_BOUND 45.0
-#define FLOW_CENTER 32.5
+#define FILENAME_BUFFER_SIZE 128
+#define DEFAULT_OUTPUT_FILE "results.txt"
 
-#define INDICATOR_LOW_OFFSET 10.0
-#define INDICATOR_MID_OFFSET 50.0
-#define INDICATOR_HIGH_OFFSET 60.0
+#define MENU_FILE_MODE 1
+#define MENU_MANUAL_MODE 2
+#define MENU_SETTINGS 3
+#define MENU_EXIT 4
 
-#define INDICATOR_LOW_DIVISOR 6.0
-#define INDICATOR_MID_FACTOR 3.0
-#define INDICATOR_HIGH_FACTOR 2.0
-#define SQRT_SHIFT 1.0
-
-#define BASE_Q0 50.0
-#define ALLOWED_DEVIATION 7.0
-
-#define STATE_NORMAL 0
-#define STATE_ALARM 1
-
-#define TEST_NORMAL_X 32.50
-#define TEST_BOUNDARY_X 34.83
-#define TEST_ALARM_X 14.00
-
-int read_flow_input(double* flow_rate);
-int is_valid_flow(double flow_rate);
-double compute_indicator(double flow_rate);
-int check_process_state(double indicator_value);
-void print_check_result(double flow_rate);
-void run_control_tests(void);
+void clear_input_buffer(void);
+void run_manual_mode(double base_value, double allowed_deviation);
+void configure_control_parameters(double* base_value,
+    double* allowed_deviation);
 
 int main(void)
 {
-    double flow_rate;
+    double base_value = DEFAULT_BASE_Q0;
+    double allowed_deviation = DEFAULT_ALLOWED_DEVIATION;
+    int menu_choice = 0;
+    char input_filename[FILENAME_BUFFER_SIZE];
 
     setlocale(LC_ALL, "Russian");
     setlocale(LC_NUMERIC, "C");
 
-    printf("Курсовой проект. Вариант 33 (Этап КТ2)\n");
+    printf("[Состояние программы: ИНИЦИАЛИЗАЦИЯ]\n");
+    printf("Курсовой проект. Вариант 33\n");
     printf("Мониторинг реактора: расход азота\n");
-    printf("Контроль: Q0 = %.2f, допустимое отклонение dQ = %.2f\n\n",
-        BASE_Q0, ALLOWED_DEVIATION);
 
-    run_control_tests();
-
-    printf("\n--- Ручная проверка ---\n");
-    printf("Введите расход азота X (%.0f..%.0f л/мин): ",
-        FLOW_MIN, FLOW_MAX);
-
-    if (!read_flow_input(&flow_rate))
+    while (menu_choice != MENU_EXIT)
     {
-        fprintf(stderr, "Ошибка: необходимо ввести число.\n");
-        return 1;
+        printf("\n[Состояние программы: РАБОТА]\n");
+        printf("%d. Обработка данных из файла\n", MENU_FILE_MODE);
+        printf("%d. Ручной ввод одного значения X\n", MENU_MANUAL_MODE);
+        printf("%d. Настройка параметров контроля "
+            "(Q0 = %.2f, dQ = %.2f)\n",
+            MENU_SETTINGS, base_value, allowed_deviation);
+        printf("%d. Выход\n", MENU_EXIT);
+        printf("Выберите пункт меню: ");
+
+        if (scanf("%d", &menu_choice) != 1)
+        {
+            fprintf(stderr,
+                "Ошибка: введите номер пункта меню (%d-%d).\n",
+                MENU_FILE_MODE, MENU_EXIT);
+            clear_input_buffer();
+            continue;
+        }
+        clear_input_buffer();
+
+        if (menu_choice == MENU_FILE_MODE)
+        {
+            printf("Введите имя входного файла (например, data.txt): ");
+            if (scanf("%127s", input_filename) == 1)
+            {
+                clear_input_buffer();
+                process_data_file(input_filename,
+                    DEFAULT_OUTPUT_FILE,
+                    base_value,
+                    allowed_deviation);
+            }
+            else
+            {
+                fprintf(stderr, "Ошибка ввода имени файла.\n");
+                clear_input_buffer();
+            }
+        }
+        else if (menu_choice == MENU_MANUAL_MODE)
+        {
+            run_manual_mode(base_value, allowed_deviation);
+        }
+        else if (menu_choice == MENU_SETTINGS)
+        {
+            configure_control_parameters(&base_value, &allowed_deviation);
+        }
+        else if (menu_choice != MENU_EXIT)
+        {
+            printf("Неизвестный пункт меню.\n");
+        }
     }
 
-    if (!is_valid_flow(flow_rate))
-    {
-        fprintf(stderr,
-            "Ошибка: X = %.2f вне допустимого диапазона [%.0f..%.0f].\n",
-            flow_rate, FLOW_MIN, FLOW_MAX);
-        return 1;
-    }
-
-    print_check_result(flow_rate);
+    compute_statistics();
+    printf("\n[Состояние программы: КОНЕЦ (ОСТАНОВ)]\n");
 
     return 0;
 }
 
-int read_flow_input(double* flow_rate)
+void clear_input_buffer(void)
 {
-    return scanf("%lf", flow_rate) == 1;
-}
+    int input_char;
 
-int is_valid_flow(double flow_rate)
-{
-    if ((flow_rate < FLOW_MIN) || (flow_rate > FLOW_MAX))
+    while ((input_char = getchar()) != '\n' && input_char != EOF)
     {
-        return 0;
-    }
-
-    return 1;
-}
-
-double compute_indicator(double flow_rate)
-{
-    double difference;
-
-    if (flow_rate < FLOW_LOW_BOUND)
-    {
-        difference = flow_rate - FLOW_LOW_BOUND;
-        return (difference * difference) / INDICATOR_LOW_DIVISOR +
-            INDICATOR_LOW_OFFSET;
-    }
-    else if (flow_rate <= FLOW_HIGH_BOUND)
-    {
-        return INDICATOR_MID_FACTOR * (flow_rate - FLOW_CENTER) +
-            INDICATOR_MID_OFFSET;
-    }
-    else
-    {
-        return INDICATOR_HIGH_FACTOR *
-            sqrt(flow_rate - FLOW_HIGH_BOUND + SQRT_SHIFT) +
-            INDICATOR_HIGH_OFFSET;
     }
 }
 
-int check_process_state(double indicator_value)
+void run_manual_mode(double base_value, double allowed_deviation)
 {
-    if (fabs(indicator_value - BASE_Q0) > ALLOWED_DEVIATION)
-    {
-        return STATE_ALARM;
-    }
-
-    return STATE_NORMAL;
-}
-
-void print_check_result(double flow_rate)
-{
+    double flow_rate;
     double indicator_value;
     int process_state;
 
+    printf("\nВведите расход азота X (%.0f..%.0f л/мин): ",
+        FLOW_MIN, FLOW_MAX);
+
+    if (scanf("%lf", &flow_rate) != 1)
+    {
+        fprintf(stderr, "Ошибка: необходимо ввести число.\n");
+        clear_input_buffer();
+        return;
+    }
+    clear_input_buffer();
+
+    if (!is_valid_flow(flow_rate))
+    {
+        fprintf(stderr,
+            "Ошибка: X вне допустимого диапазона [%.0f..%.0f].\n",
+            FLOW_MIN, FLOW_MAX);
+        return;
+    }
+
     indicator_value = compute_indicator(flow_rate);
-    process_state = check_process_state(indicator_value);
+    process_state = check_process_state(indicator_value,
+        base_value,
+        allowed_deviation);
 
-    printf("X = %.2f л/мин | Q = %.2f | ", flow_rate, indicator_value);
-
-    if (process_state == STATE_ALARM)
-    {
-        printf("Состояние: ТРЕВОГА (|Q - Q0| > %.2f)\n",
-            ALLOWED_DEVIATION);
-    }
-    else
-    {
-        printf("Состояние: НОРМА\n");
-    }
+    printf("X = %.2f л/мин\n", flow_rate);
+    printf("Q = %.2f\n", indicator_value);
+    printf("Состояние: %s\n", get_state_name(process_state));
 }
 
-void run_control_tests(void)
+void configure_control_parameters(double* base_value,
+    double* allowed_deviation)
 {
-    printf("--- Автоматическая проверка 3 случаев ---\n");
-    print_check_result(TEST_NORMAL_X);
-    print_check_result(TEST_BOUNDARY_X);
-    print_check_result(TEST_ALARM_X);
+    double new_base;
+    double new_deviation;
+
+    printf("\nТекущие параметры: Q0 = %.2f, dQ = %.2f\n",
+        *base_value, *allowed_deviation);
+    printf("Введите новое базовое значение Q0: ");
+
+    if (scanf("%lf", &new_base) != 1)
+    {
+        fprintf(stderr, "Ошибка: некорректное значение Q0.\n");
+        clear_input_buffer();
+        return;
+    }
+    clear_input_buffer();
+
+    printf("Введите новое допустимое отклонение (> 0): ");
+
+    if ((scanf("%lf", &new_deviation) != 1) || (new_deviation <= 0.0))
+    {
+        fprintf(stderr,
+            "Ошибка: отклонение должно быть положительным числом.\n");
+        clear_input_buffer();
+        return;
+    }
+    clear_input_buffer();
+
+    *base_value = new_base;
+    *allowed_deviation = new_deviation;
+
+    printf("Параметры успешно обновлены.\n");
 }
