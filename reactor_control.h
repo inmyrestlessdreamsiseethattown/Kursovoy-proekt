@@ -20,14 +20,21 @@
 #define DEFAULT_BASE_Q0 50.0
 #define DEFAULT_ALLOWED_DEVIATION 7.0
 
-#define STATE_NORMAL 0
-#define STATE_ALARM 1
+typedef enum
+{
+    STATE_NORMAL,
+    STATE_ALARM
+} ProcessState;
+
+typedef struct
+{
+    double q0;
+    double dq;
+} ControlParams;
 
 int is_valid_flow(double flow_rate);
 double compute_indicator(double flow_rate);
-int check_process_state(double indicator_value,
-    double base_value,
-    double allowed_deviation);
-const char* get_state_name(int process_state);
+ProcessState check_process_state(double indicator_value, ControlParams params);
+const char* get_state_name(ProcessState process_state);
 
 #endif

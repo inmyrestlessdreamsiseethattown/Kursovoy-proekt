@@ -1,9 +1,15 @@
+/* Отключает предупреждения MSVC о стандартных функциях ввода-вывода */
 #define _CRT_SECURE_NO_WARNINGS
 
 #include <math.h>
 
 #include "reactor_control.h"
 
+/**
+ * Проверяет, находится ли расход азота X в допустимом диапазоне [5..70].
+ * @param flow_rate расход азота, л/мин
+ * @return 1, если значение допустимо, иначе 0
+ */
 int is_valid_flow(double flow_rate)
 {
     if ((flow_rate < FLOW_MIN) || (flow_rate > FLOW_MAX))
@@ -14,6 +20,11 @@ int is_valid_flow(double flow_rate)
     return 1;
 }
 
+/**
+ * Вычисляет нормированный показатель Q по кусочной формуле варианта 33.
+ * @param flow_rate расход азота X, л/мин
+ * @return вычисленное значение показателя Q
+ */
 double compute_indicator(double flow_rate)
 {
     double difference;
@@ -37,11 +48,15 @@ double compute_indicator(double flow_rate)
     }
 }
 
-int check_process_state(double indicator_value,
-    double base_value,
-    double allowed_deviation)
+/**
+ * Выполняет оперативный контроль абсолютного отклонения |Q - Q0| > dQ.
+ * @param indicator_value вычисленное значение показателя Q
+ * @param params структура с параметрами контроля (q0 и dq)
+ * @return состояние процесса (STATE_NORMAL или STATE_ALARM)
+ */
+ProcessState check_process_state(double indicator_value, ControlParams params)
 {
-    if (fabs(indicator_value - base_value) > allowed_deviation)
+    if (fabs(indicator_value - params.q0) > params.dq)
     {
         return STATE_ALARM;
     }
@@ -49,12 +64,17 @@ int check_process_state(double indicator_value,
     return STATE_NORMAL;
 }
 
-const char* get_state_name(int process_state)
+/**
+ * Преобразует код состояния процесса в текстовую строку.
+ * @param process_state состояние процесса (ProcessState)
+ * @return строка "ТРЕВОГА" или "НОРМА"
+ */
+const char* get_state_name(ProcessState process_state)
 {
     if (process_state == STATE_ALARM)
     {
-        return "РўР Р•Р’РћР“Рђ";
+        return "ТРЕВОГА";
     }
 
-    return "РќРћР РњРђ";
+    return "НОРМА";
 }

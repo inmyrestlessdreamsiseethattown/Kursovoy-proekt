@@ -1,6 +1,8 @@
 #ifndef FILE_PROCESSING_H
 #define FILE_PROCESSING_H
 
+#include "reactor_control.h"
+
 #define LINE_BUFFER_SIZE 256
 
 #define STATUS_OK 0
@@ -10,7 +12,6 @@
 
 int process_data_file(const char* input_filename,
     const char* output_filename,
-    double base_value,
-    double allowed_deviation);
+    ControlParams params);
 
 #endif

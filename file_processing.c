@@ -1,3 +1,4 @@
+/* Отключает предупреждения MSVC о стандартных функциях ввода-вывода */
 #define _CRT_SECURE_NO_WARNINGS
 
 #include <stdio.h>
@@ -6,50 +7,77 @@
 #include "file_processing.h"
 #include "reactor_control.h"
 
+/**
+ * Выполняет потоковое чтение показаний из файла или stdin, расчёт Q,
+ * оперативный контроль и запись результатов в выходной файл.
+ * @param input_filename имя входного файла ("-" или пустая строка для чтения из stdin)
+ * @param output_filename имя выходного файла для записи отчёта
+ * @param params параметры оперативного контроля (q0 и dq)
+ * @return STATUS_OK при успехе или код ошибки (< 0)
+ */
 int process_data_file(const char* input_filename,
     const char* output_filename,
-    double base_value,
-    double allowed_deviation)
+    ControlParams params)
 {
     FILE* input_file;
     FILE* output_file;
+    int is_stdin = 0;
     char line_buffer[LINE_BUFFER_SIZE];
     double flow_rate;
     double indicator_value;
-    int process_state;
+    ProcessState process_state;
     int line_number = 0;
     int valid_records = 0;
     int alarm_records = 0;
     char extra_symbol;
 
-    input_file = fopen(input_filename, "r");
-    if (input_file == NULL)
+    if ((input_filename[0] == '\0') || (strcmp(input_filename, "-") == 0))
     {
-        fprintf(stderr,
-            "РћС€РёР±РєР°: РЅРµ СѓРґР°Р»РѕСЃСЊ РѕС‚РєСЂС‹С‚СЊ РІС…РѕРґРЅРѕР№ С„Р°Р№Р» '%s'.\n",
-            input_filename);
-        return ERROR_OPEN_INPUT;
+        input_file = stdin;
+        is_stdin = 1;
+    }
+    else
+    {
+        input_file = fopen(input_filename, "r");
+        if (input_file == NULL)
+        {
+            fprintf(stderr,
+                "Ошибка: не удалось открыть входной файл '%s'.\n",
+                input_filename);
+            return ERROR_OPEN_INPUT;
+        }
     }
 
     output_file = fopen(output_filename, "w");
     if (output_file == NULL)
     {
         fprintf(stderr,
-            "РћС€РёР±РєР°: РЅРµ СѓРґР°Р»РѕСЃСЊ СЃРѕР·РґР°С‚СЊ РІС‹С…РѕРґРЅРѕР№ С„Р°Р№Р» '%s'.\n",
+            "Ошибка: не удалось создать выходной файл '%s'.\n",
             output_filename);
-        fclose(input_file);
+        if (!is_stdin)
+        {
+            fclose(input_file);
+        }
         return ERROR_OPEN_OUTPUT;
     }
 
-    printf("\n--- РџРѕС‚РѕРєРѕРІР°СЏ РѕР±СЂР°Р±РѕС‚РєР° С„Р°Р№Р»Р° '%s' ---\n",
-        input_filename);
-    printf("РџР°СЂР°РјРµС‚СЂС‹ РєРѕРЅС‚СЂРѕР»СЏ: Q0 = %.2f, dQ = %.2f\n\n",
-        base_value, allowed_deviation);
+    if (is_stdin)
+    {
+        printf("\n--- Потоковая обработка из stdin ---\n");
+        printf("Вводите значения X по одному в строке (для завершения: Ctrl+Z и Enter):\n");
+    }
+    else
+    {
+        printf("\n--- Потоковая обработка файла '%s' ---\n", input_filename);
+    }
+
+    printf("Параметры контроля: Q0 = %.2f, dQ = %.2f\n\n",
+        params.q0, params.dq);
 
     fprintf(output_file,
-        "РџР°СЂР°РјРµС‚СЂС‹ РєРѕРЅС‚СЂРѕР»СЏ: Q0 = %.2f, dQ = %.2f\n",
-        base_value, allowed_deviation);
-    fprintf(output_file, "РЎС‚СЂРѕРєР°\tX\tQ\tРЎРѕСЃС‚РѕСЏРЅРёРµ\n");
+        "Параметры контроля: Q0 = %.2f, dQ = %.2f\n",
+        params.q0, params.dq);
+    fprintf(output_file, "Строка\tX\tQ\tСостояние\n");
 
     while (fgets(line_buffer, sizeof(line_buffer), input_file) != NULL)
     {
@@ -65,7 +93,7 @@ int process_data_file(const char* input_filename,
         if (sscanf(line_buffer, "%lf %c", &flow_rate, &extra_symbol) != 1)
         {
             fprintf(stderr,
-                "РЎС‚СЂРѕРєР° %d: РѕС€РёР±РєР° С‡С‚РµРЅРёСЏ (РЅРµРєРѕСЂСЂРµРєС‚РЅР°СЏ Р·Р°РїРёСЃСЊ).\n",
+                "Строка %d: ошибка чтения (некорректная запись).\n",
                 line_number);
             continue;
         }
@@ -73,31 +101,29 @@ int process_data_file(const char* input_filename,
         if (!is_valid_flow(flow_rate))
         {
             fprintf(stderr,
-                "РЎС‚СЂРѕРєР° %d: РѕС€РёР±РєР°, X = %.2f РІРЅРµ РґРёР°РїР°Р·РѕРЅР° [%.0f..%.0f].\n",
+                "Строка %d: ошибка, X = %.2f вне диапазона [%.0f..%.0f].\n",
                 line_number, flow_rate, FLOW_MIN, FLOW_MAX);
             continue;
         }
 
         indicator_value = compute_indicator(flow_rate);
-        process_state = check_process_state(indicator_value,
-            base_value,
-            allowed_deviation);
+        process_state = check_process_state(indicator_value, params);
         valid_records++;
 
         if (process_state == STATE_ALARM)
         {
             alarm_records++;
-            printf("РЎС‚СЂРѕРєР° %d | X = %.2f | Q = %.2f | "
-                "РЎРѕСЃС‚РѕСЏРЅРёРµ: %s (|Q - Q0| > %.2f)\n",
+            printf("Строка %d | X = %.2f | Q = %.2f | "
+                "Состояние: %s (|Q - Q0| > %.2f)\n",
                 line_number,
                 flow_rate,
                 indicator_value,
                 get_state_name(process_state),
-                allowed_deviation);
+                params.dq);
         }
         else
         {
-            printf("РЎС‚СЂРѕРєР° %d | X = %.2f | Q = %.2f | РЎРѕСЃС‚РѕСЏРЅРёРµ: %s\n",
+            printf("Строка %d | X = %.2f | Q = %.2f | Состояние: %s\n",
                 line_number,
                 flow_rate,
                 indicator_value,
@@ -112,20 +138,31 @@ int process_data_file(const char* input_filename,
             get_state_name(process_state));
     }
 
-    fclose(input_file);
-    fclose(output_file);
+    if (is_stdin)
+    {
+        clearerr(stdin);
+    }
 
     if (line_number == 0)
     {
-        fprintf(stderr,
-            "РћС€РёР±РєР°: РІС…РѕРґРЅРѕР№ С„Р°Р№Р» '%s' РїСѓСЃС‚.\n",
-            input_filename);
+        fprintf(stderr, "Ошибка: входной поток пуст.\n");
+        if (!is_stdin)
+        {
+            fclose(input_file);
+        }
+        fclose(output_file);
         return ERROR_EMPTY_FILE;
     }
 
-    printf("\nРћР±СЂР°Р±РѕС‚РєР° Р·Р°РІРµСЂС€РµРЅР°. РћР±СЂР°Р±РѕС‚Р°РЅРѕ Р·Р°РїРёСЃРµР№: %d, С‚СЂРµРІРѕРі: %d.\n",
+    if (!is_stdin)
+    {
+        fclose(input_file);
+    }
+    fclose(output_file);
+
+    printf("\nОбработка завершена. Обработано записей: %d, тревог: %d.\n",
         valid_records, alarm_records);
-    printf("Р РµР·СѓР»СЊС‚Р°С‚С‹ Р·Р°РїРёСЃР°РЅС‹ РІ С„Р°Р№Р» '%s'.\n", output_filename);
+    printf("Результаты записаны в файл '%s'.\n", output_filename);
 
     return STATUS_OK;
 }
