@@ -1,10 +1,9 @@
-/* Отключает предупреждения MSVC о стандартных функциях ввода-вывода */
+/* РћС‚РєР»СЋС‡Р°РµС‚ РїСЂРµРґСѓРїСЂРµР¶РґРµРЅРёСЏ MSVC Рѕ СЃС‚Р°РЅРґР°СЂС‚РЅС‹С… С„СѓРЅРєС†РёСЏС… РІРІРѕРґР°-РІС‹РІРѕРґР° */
 #define _CRT_SECURE_NO_WARNINGS
 
 #include <stdio.h>
 #include <string.h>
 #include <locale.h>
-#include <windows.h>
 
 #include "reactor_control.h"
 #include "file_processing.h"
@@ -20,38 +19,50 @@
 
 void clear_input_buffer(void);
 void run_manual_mode(ControlParams params);
-ControlParams configure_control_parameters(ControlParams current_params);
+ControlParams configure_control_parameters(ControlParams current_params,
+    char* output_filename,
+    size_t buffer_size);
 
 int main(void)
 {
-    ControlParams params = { DEFAULT_BASE_Q0, DEFAULT_ALLOWED_DEVIATION };
+    ControlParams params = {
+        DEFAULT_BASE_Q0,
+        DEFAULT_ALLOWED_DEVIATION,
+        FLOW_MIN_DEFAULT,
+        FLOW_MAX_DEFAULT,
+        0
+    };
     int menu_choice = 0;
     char input_filename[FILENAME_BUFFER_SIZE];
+    char output_filename[FILENAME_BUFFER_SIZE] = DEFAULT_OUTPUT_FILE;
 
-    SetConsoleCP(1251);
-    SetConsoleOutputCP(1251);
-    setlocale(LC_ALL, "Russian");
+    setlocale(LC_ALL, "");
     setlocale(LC_NUMERIC, "C");
 
-    printf("[Состояние программы: ИНИЦИАЛИЗАЦИЯ]\n");
-    printf("Курсовой проект. Вариант 33\n");
-    printf("Мониторинг реактора: расход азота\n");
+    printf("[РЎРѕСЃС‚РѕСЏРЅРёРµ РїСЂРѕРіСЂР°РјРјС‹: %s]\n", get_program_state_name(PROG_INIT));
+    printf("РљСѓСЂСЃРѕРІРѕР№ РїСЂРѕРµРєС‚. Р’Р°СЂРёР°РЅС‚ 33\n");
+    printf("РњРѕРЅРёС‚РѕСЂРёРЅРі СЂРµР°РєС‚РѕСЂР°: СЂР°СЃС…РѕРґ Р°Р·РѕС‚Р°\n");
 
     while (menu_choice != MENU_EXIT)
     {
-        printf("\n[Состояние программы: РАБОТА]\n");
-        printf("%d. Обработка данных из файла (или stdin)\n", MENU_FILE_MODE);
-        printf("%d. Ручной ввод одного значения X\n", MENU_MANUAL_MODE);
-        printf("%d. Настройка параметров контроля "
-            "(Q0 = %.2f, dQ = %.2f)\n",
-            MENU_SETTINGS, params.q0, params.dq);
-        printf("%d. Выход\n", MENU_EXIT);
-        printf("Выберите пункт меню: ");
+        printf("\n[РЎРѕСЃС‚РѕСЏРЅРёРµ РїСЂРѕРіСЂР°РјРјС‹: %s]\n", get_program_state_name(PROG_RUN));
+        printf("%d. РћР±СЂР°Р±РѕС‚РєР° РґР°РЅРЅС‹С… РёР· С„Р°Р№Р»Р° (РёР»Рё stdin)\n", MENU_FILE_MODE);
+        printf("%d. Р СѓС‡РЅРѕР№ РІРІРѕРґ РѕРґРЅРѕРіРѕ Р·РЅР°С‡РµРЅРёСЏ X\n", MENU_MANUAL_MODE);
+        printf("%d. РќР°СЃС‚СЂРѕР№РєРё (Q0=%.2f, dQ=%.2f, X=[%.1f..%.1f], РІС‹РІРѕРґ=%s, С„Р°Р№Р»=%s)\n",
+            MENU_SETTINGS,
+            params.q0,
+            params.dq,
+            params.x_min,
+            params.x_max,
+            params.alarms_only ? "С‚СЂРµРІРѕРіРё" : "РІСЃРµ",
+            output_filename);
+        printf("%d. Р’С‹С…РѕРґ\n", MENU_EXIT);
+        printf("Р’С‹Р±РµСЂРёС‚Рµ РїСѓРЅРєС‚ РјРµРЅСЋ: ");
 
         if (scanf("%d", &menu_choice) != 1)
         {
             fprintf(stderr,
-                "Ошибка: введите номер пункта меню (%d-%d).\n",
+                "РћС€РёР±РєР°: РІРІРµРґРёС‚Рµ РЅРѕРјРµСЂ РїСѓРЅРєС‚Р° РјРµРЅСЋ (%d-%d).\n",
                 MENU_FILE_MODE, MENU_EXIT);
             clear_input_buffer();
             continue;
@@ -60,16 +71,15 @@ int main(void)
 
         if (menu_choice == MENU_FILE_MODE)
         {
-            printf("Введите имя файла (например, data.txt) или '-' / Enter для stdin: ");
+            printf("Р’РІРµРґРёС‚Рµ РёРјСЏ С„Р°Р№Р»Р° (РЅР°РїСЂРёРјРµСЂ, data.txt) РёР»Рё '-' / Enter РґР»СЏ stdin: ");
             if (fgets(input_filename, sizeof(input_filename), stdin) != NULL)
             {
                 input_filename[strcspn(input_filename, "\r\n")] = '\0';
-                process_data_file(input_filename, DEFAULT_OUTPUT_FILE, params);
+                process_data_file(input_filename, output_filename, params);
             }
             else
             {
-                fprintf(stderr, "Ошибка ввода имени файла.\n");
-                clearerr(stdin);
+                fprintf(stderr, "РћС€РёР±РєР° РІРІРѕРґР° РёРјРµРЅРё С„Р°Р№Р»Р°.\n");
             }
         }
         else if (menu_choice == MENU_MANUAL_MODE)
@@ -78,22 +88,24 @@ int main(void)
         }
         else if (menu_choice == MENU_SETTINGS)
         {
-            params = configure_control_parameters(params);
+            params = configure_control_parameters(params,
+                output_filename,
+                sizeof(output_filename));
         }
         else if (menu_choice != MENU_EXIT)
         {
-            printf("Неизвестный пункт меню.\n");
+            fprintf(stderr, "РћС€РёР±РєР°: РЅРµРёР·РІРµСЃС‚РЅС‹Р№ РїСѓРЅРєС‚ РјРµРЅСЋ.\n");
         }
     }
 
-    compute_statistics();
-    printf("\n[Состояние программы: КОНЕЦ (ОСТАНОВ)]\n");
+    /* РљРў4: compute_statistics (); */
+    printf("\n[РЎРѕСЃС‚РѕСЏРЅРёРµ РїСЂРѕРіСЂР°РјРјС‹: %s]\n", get_program_state_name(PROG_STOP));
 
     return 0;
 }
 
 /**
- * Очищает буфер стандартного ввода до символа новой строки.
+ * РћС‡РёС‰Р°РµС‚ Р±СѓС„РµСЂ СЃС‚Р°РЅРґР°СЂС‚РЅРѕРіРѕ РІРІРѕРґР° РґРѕ СЃРёРјРІРѕР»Р° РЅРѕРІРѕР№ СЃС‚СЂРѕРєРё.
  */
 void clear_input_buffer(void)
 {
@@ -105,80 +117,143 @@ void clear_input_buffer(void)
 }
 
 /**
- * Запрашивает одно значение X с клавиатуры, вычисляет Q и выводит состояние.
- * @param params текущие параметры оперативного контроля (q0 и dq)
+ * Р—Р°РїСЂР°С€РёРІР°РµС‚ РѕРґРЅРѕ Р·РЅР°С‡РµРЅРёРµ X СЃ РєР»Р°РІРёР°С‚СѓСЂС‹ Рё РІС‹Р·С‹РІР°РµС‚ РѕР±СЂР°Р±РѕС‚РєСѓ РёР·РјРµСЂРµРЅРёСЏ.
+ * @param params С‚РµРєСѓС‰РёРµ РїР°СЂР°РјРµС‚СЂС‹ РѕРїРµСЂР°С‚РёРІРЅРѕРіРѕ РєРѕРЅС‚СЂРѕР»СЏ
  */
 void run_manual_mode(ControlParams params)
 {
     double flow_rate;
-    double indicator_value;
-    ProcessState process_state;
 
-    printf("\nВведите расход азота X (%.0f..%.0f л/мин): ",
-        FLOW_MIN, FLOW_MAX);
+    printf("\nР’РІРµРґРёС‚Рµ СЂР°СЃС…РѕРґ Р°Р·РѕС‚Р° X (%.1f..%.1f Р»/РјРёРЅ): ",
+        params.x_min, params.x_max);
 
     if (scanf("%lf", &flow_rate) != 1)
     {
-        fprintf(stderr, "Ошибка: необходимо ввести число.\n");
+        fprintf(stderr, "РћС€РёР±РєР°: РЅРµРѕР±С…РѕРґРёРјРѕ РІРІРµСЃС‚Рё С‡РёСЃР»Рѕ.\n");
         clear_input_buffer();
         return;
     }
     clear_input_buffer();
 
-    if (!is_valid_flow(flow_rate))
+    if (!is_valid_flow(flow_rate, params))
     {
         fprintf(stderr,
-            "Ошибка: X вне допустимого диапазона [%.0f..%.0f].\n",
-            FLOW_MIN, FLOW_MAX);
+            "РћС€РёР±РєР°: X РІРЅРµ РґРѕРїСѓСЃС‚РёРјРѕРіРѕ РґРёР°РїР°Р·РѕРЅР° [%.1f..%.1f].\n",
+            params.x_min, params.x_max);
         return;
     }
 
-    indicator_value = compute_indicator(flow_rate);
-    process_state = check_process_state(indicator_value, params);
-
-    printf("X = %.2f л/мин\n", flow_rate);
-    printf("Q = %.2f\n", indicator_value);
-    printf("Состояние: %s\n", get_state_name(process_state));
+    process_single_measurement(0, flow_rate, params, NULL);
 }
 
 /**
- * Запрашивает у пользователя новые параметры контроля Q0 и dQ.
- * @param current_params текущие параметры контроля
- * @return обновлённая структура ControlParams (или прежняя при ошибке ввода)
+ * РџРѕР·РІРѕР»СЏРµС‚ РїРѕР»СЊР·РѕРІР°С‚РµР»СЋ РЅР°СЃС‚СЂРѕРёС‚СЊ Q0, dQ, РґРёР°РїР°Р·РѕРЅ X, СЂРµР¶РёРј РІС‹РІРѕРґР° Рё РёРјСЏ РІС‹С…РѕРґРЅРѕРіРѕ С„Р°Р№Р»Р°.
+ * @param current_params С‚РµРєСѓС‰РёРµ РїР°СЂР°РјРµС‚СЂС‹ РєРѕРЅС‚СЂРѕР»СЏ
+ * @param output_filename Р±СѓС„РµСЂ СЃ РёРјРµРЅРµРј РІС‹С…РѕРґРЅРѕРіРѕ С„Р°Р№Р»Р°
+ * @param buffer_size СЂР°Р·РјРµСЂ Р±СѓС„РµСЂР° output_filename
+ * @return РѕР±РЅРѕРІР»С‘РЅРЅР°СЏ СЃС‚СЂСѓРєС‚СѓСЂР° ControlParams
  */
-ControlParams configure_control_parameters(ControlParams current_params)
+ControlParams configure_control_parameters(ControlParams current_params,
+    char* output_filename,
+    size_t buffer_size)
 {
-    ControlParams updated_params = current_params;
-    double new_base;
-    double new_deviation;
+    ControlParams updated = current_params;
+    int sub_choice = 0;
+    double val_a;
+    double val_b;
+    char new_name[FILENAME_BUFFER_SIZE];
 
-    printf("\nТекущие параметры: Q0 = %.2f, dQ = %.2f\n",
-        current_params.q0, current_params.dq);
-    printf("Введите новое базовое значение Q0: ");
+    printf("\n--- РќР°СЃС‚СЂРѕР№РєРё ---\n");
+    printf("1. РР·РјРµРЅРёС‚СЊ Q0 Рё dQ\n");
+    printf("2. РР·РјРµРЅРёС‚СЊ РґРѕРїСѓСЃС‚РёРјС‹Р№ РґРёР°РїР°Р·РѕРЅ X\n");
+    printf("3. РџРµСЂРµРєР»СЋС‡РёС‚СЊ СЂРµР¶РёРј РІС‹РІРѕРґР° (РІСЃРµ Р·Р°РїРёСЃРё / С‚РѕР»СЊРєРѕ С‚СЂРµРІРѕРіРё)\n");
+    printf("4. РР·РјРµРЅРёС‚СЊ РёРјСЏ РІС‹С…РѕРґРЅРѕРіРѕ С„Р°Р№Р»Р°\n");
+    printf("5. РќР°Р·Р°Рґ\n");
+    printf("Р’С‹Р±РµСЂРёС‚Рµ РЅР°СЃС‚СЂРѕР№РєСѓ: ");
 
-    if (scanf("%lf", &new_base) != 1)
+    if (scanf("%d", &sub_choice) != 1)
     {
-        fprintf(stderr, "Ошибка: некорректное значение Q0.\n");
+        fprintf(stderr, "РћС€РёР±РєР°: РІРІРµРґРёС‚Рµ РЅРѕРјРµСЂ РЅР°СЃС‚СЂРѕР№РєРё (1-5).\n");
         clear_input_buffer();
         return current_params;
     }
     clear_input_buffer();
 
-    printf("Введите новое допустимое отклонение (> 0): ");
-
-    if ((scanf("%lf", &new_deviation) != 1) || (new_deviation <= 0.0))
+    if (sub_choice == 1)
     {
-        fprintf(stderr,
-            "Ошибка: отклонение должно быть положительным числом.\n");
+        printf("Р’РІРµРґРёС‚Рµ РЅРѕРІРѕРµ Q0: ");
+        if (scanf("%lf", &val_a) != 1)
+        {
+            fprintf(stderr, "РћС€РёР±РєР°: РЅРµРєРѕСЂСЂРµРєС‚РЅРѕРµ Р·РЅР°С‡РµРЅРёРµ Q0.\n");
+            clear_input_buffer();
+            return current_params;
+        }
         clear_input_buffer();
-        return current_params;
+
+        printf("Р’РІРµРґРёС‚Рµ РЅРѕРІРѕРµ dQ (> 0): ");
+        if ((scanf("%lf", &val_b) != 1) || (val_b <= 0.0))
+        {
+            fprintf(stderr, "РћС€РёР±РєР°: dQ РґРѕР»Р¶РЅРѕ Р±С‹С‚СЊ Р±РѕР»СЊС€Рµ 0.\n");
+            clear_input_buffer();
+            return current_params;
+        }
+        clear_input_buffer();
+
+        updated.q0 = val_a;
+        updated.dq = val_b;
+        printf("РџР°СЂР°РјРµС‚СЂС‹ Q0 Рё dQ РѕР±РЅРѕРІР»РµРЅС‹.\n");
     }
-    clear_input_buffer();
+    else if (sub_choice == 2)
+    {
+        printf("Р’РІРµРґРёС‚Рµ РјРёРЅРёРјР°Р»СЊРЅРѕРµ X: ");
+        if (scanf("%lf", &val_a) != 1)
+        {
+            fprintf(stderr, "РћС€РёР±РєР°: РЅРµРєРѕСЂСЂРµРєС‚РЅРѕРµ Р·РЅР°С‡РµРЅРёРµ.\n");
+            clear_input_buffer();
+            return current_params;
+        }
+        clear_input_buffer();
 
-    updated_params.q0 = new_base;
-    updated_params.dq = new_deviation;
+        printf("Р’РІРµРґРёС‚Рµ РјР°РєСЃРёРјР°Р»СЊРЅРѕРµ X (> %.1f): ", val_a);
+        if ((scanf("%lf", &val_b) != 1) || (val_b <= val_a))
+        {
+            fprintf(stderr, "РћС€РёР±РєР°: РјР°РєСЃРёРјСѓРј РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ Р±РѕР»СЊС€Рµ РјРёРЅРёРјСѓРјР°.\n");
+            clear_input_buffer();
+            return current_params;
+        }
+        clear_input_buffer();
 
-    printf("Параметры успешно обновлены.\n");
+        updated.x_min = val_a;
+        updated.x_max = val_b;
+        printf("Р”РёР°РїР°Р·РѕРЅ X РѕР±РЅРѕРІР»С‘РЅ.\n");
+    }
+    else if (sub_choice == 3)
+    {
+        updated.alarms_only = !updated.alarms_only;
+        printf("Р РµР¶РёРј РІС‹РІРѕРґР° РёР·РјРµРЅС‘РЅ РЅР°: %s.\n",
+            updated.alarms_only ? "С‚РѕР»СЊРєРѕ С‚СЂРµРІРѕРіРё" : "РІСЃРµ Р·Р°РїРёСЃРё");
+    }
+    else if (sub_choice == 4)
+    {
+        printf("Р’РІРµРґРёС‚Рµ РЅРѕРІРѕРµ РёРјСЏ РІС‹С…РѕРґРЅРѕРіРѕ С„Р°Р№Р»Р°: ");
+        if (fgets(new_name, sizeof(new_name), stdin) != NULL)
+        {
+            new_name[strcspn(new_name, "\r\n")] = '\0';
+            if ((new_name[0] != '\0') && (strlen(new_name) < buffer_size))
+            {
+                strcpy(output_filename, new_name);
+                printf("Р’С‹С…РѕРґРЅРѕР№ С„Р°Р№Р» РёР·РјРµРЅС‘РЅ РЅР° '%s'.\n", output_filename);
+            }
+            else
+            {
+                fprintf(stderr, "РћС€РёР±РєР°: РЅРµРєРѕСЂСЂРµРєС‚РЅРѕРµ РёРјСЏ С„Р°Р№Р»Р°.\n");
+            }
+        }
+    }
+    else if (sub_choice != 5)
+    {
+        fprintf(stderr, "РћС€РёР±РєР°: РЅРµРёР·РІРµСЃС‚РЅС‹Р№ РїСѓРЅРєС‚ РЅР°СЃС‚СЂРѕРµРє.\n");
+    }
 
-    return updated_params;
+    return updated;
 }

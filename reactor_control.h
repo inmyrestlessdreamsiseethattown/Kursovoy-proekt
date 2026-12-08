@@ -1,8 +1,8 @@
 #ifndef REACTOR_CONTROL_H
 #define REACTOR_CONTROL_H
 
-#define FLOW_MIN 5.0
-#define FLOW_MAX 70.0
+#define FLOW_MIN_DEFAULT 5.0
+#define FLOW_MAX_DEFAULT 70.0
 
 #define FLOW_LOW_BOUND 20.0
 #define FLOW_HIGH_BOUND 45.0
@@ -26,15 +26,26 @@ typedef enum
     STATE_ALARM
 } ProcessState;
 
+typedef enum
+{
+    PROG_INIT,
+    PROG_RUN,
+    PROG_STOP
+} ProgramState;
+
 typedef struct
 {
     double q0;
     double dq;
+    double x_min;
+    double x_max;
+    int alarms_only;
 } ControlParams;
 
-int is_valid_flow(double flow_rate);
+int is_valid_flow(double flow_rate, ControlParams params);
 double compute_indicator(double flow_rate);
 ProcessState check_process_state(double indicator_value, ControlParams params);
 const char* get_state_name(ProcessState process_state);
+const char* get_program_state_name(ProgramState program_state);
 
 #endif

@@ -1,4 +1,4 @@
-/* Отключает предупреждения MSVC о стандартных функциях ввода-вывода */
+/* РћС‚РєР»СЋС‡Р°РµС‚ РїСЂРµРґСѓРїСЂРµР¶РґРµРЅРёСЏ MSVC Рѕ СЃС‚Р°РЅРґР°СЂС‚РЅС‹С… С„СѓРЅРєС†РёСЏС… РІРІРѕРґР°-РІС‹РІРѕРґР° */
 #define _CRT_SECURE_NO_WARNINGS
 
 #include <math.h>
@@ -6,13 +6,14 @@
 #include "reactor_control.h"
 
 /**
- * Проверяет, находится ли расход азота X в допустимом диапазоне [5..70].
- * @param flow_rate расход азота, л/мин
- * @return 1, если значение допустимо, иначе 0
+ * РџСЂРѕРІРµСЂСЏРµС‚, РЅР°С…РѕРґРёС‚СЃСЏ Р»Рё СЂР°СЃС…РѕРґ Р°Р·РѕС‚Р° X РІ Р·Р°РґР°РЅРЅРѕРј РґРѕРїСѓСЃС‚РёРјРѕРј РґРёР°РїР°Р·РѕРЅРµ.
+ * @param flow_rate СЂР°СЃС…РѕРґ Р°Р·РѕС‚Р°, Р»/РјРёРЅ
+ * @param params СЃС‚СЂСѓРєС‚СѓСЂР° СЃ РїР°СЂР°РјРµС‚СЂР°РјРё РєРѕРЅС‚СЂРѕР»СЏ (РІРєР»СЋС‡Р°СЏ x_min Рё x_max)
+ * @return 1, РµСЃР»Рё Р·РЅР°С‡РµРЅРёРµ РґРѕРїСѓСЃС‚РёРјРѕ, РёРЅР°С‡Рµ 0
  */
-int is_valid_flow(double flow_rate)
+int is_valid_flow(double flow_rate, ControlParams params)
 {
-    if ((flow_rate < FLOW_MIN) || (flow_rate > FLOW_MAX))
+    if ((flow_rate < params.x_min) || (flow_rate > params.x_max))
     {
         return 0;
     }
@@ -21,9 +22,9 @@ int is_valid_flow(double flow_rate)
 }
 
 /**
- * Вычисляет нормированный показатель Q по кусочной формуле варианта 33.
- * @param flow_rate расход азота X, л/мин
- * @return вычисленное значение показателя Q
+ * Р’С‹С‡РёСЃР»СЏРµС‚ РЅРѕСЂРјРёСЂРѕРІР°РЅРЅС‹Р№ РїРѕРєР°Р·Р°С‚РµР»СЊ Q РїРѕ РєСѓСЃРѕС‡РЅРѕР№ С„РѕСЂРјСѓР»Рµ РІР°СЂРёР°РЅС‚Р° 33.
+ * @param flow_rate СЂР°СЃС…РѕРґ Р°Р·РѕС‚Р° X, Р»/РјРёРЅ
+ * @return РІС‹С‡РёСЃР»РµРЅРЅРѕРµ Р·РЅР°С‡РµРЅРёРµ РїРѕРєР°Р·Р°С‚РµР»СЏ Q
  */
 double compute_indicator(double flow_rate)
 {
@@ -49,10 +50,10 @@ double compute_indicator(double flow_rate)
 }
 
 /**
- * Выполняет оперативный контроль абсолютного отклонения |Q - Q0| > dQ.
- * @param indicator_value вычисленное значение показателя Q
- * @param params структура с параметрами контроля (q0 и dq)
- * @return состояние процесса (STATE_NORMAL или STATE_ALARM)
+ * Р’С‹РїРѕР»РЅСЏРµС‚ РѕРїРµСЂР°С‚РёРІРЅС‹Р№ РєРѕРЅС‚СЂРѕР»СЊ Р°Р±СЃРѕР»СЋС‚РЅРѕРіРѕ РѕС‚РєР»РѕРЅРµРЅРёСЏ |Q - Q0| > dQ.
+ * @param indicator_value РІС‹С‡РёСЃР»РµРЅРЅРѕРµ Р·РЅР°С‡РµРЅРёРµ РїРѕРєР°Р·Р°С‚РµР»СЏ Q
+ * @param params СЃС‚СЂСѓРєС‚СѓСЂР° СЃ РїР°СЂР°РјРµС‚СЂР°РјРё РєРѕРЅС‚СЂРѕР»СЏ (q0 Рё dq)
+ * @return СЃРѕСЃС‚РѕСЏРЅРёРµ РїСЂРѕС†РµСЃСЃР° (STATE_NORMAL РёР»Рё STATE_ALARM)
  */
 ProcessState check_process_state(double indicator_value, ControlParams params)
 {
@@ -65,16 +66,35 @@ ProcessState check_process_state(double indicator_value, ControlParams params)
 }
 
 /**
- * Преобразует код состояния процесса в текстовую строку.
- * @param process_state состояние процесса (ProcessState)
- * @return строка "ТРЕВОГА" или "НОРМА"
+ * РџСЂРµРѕР±СЂР°Р·СѓРµС‚ РєРѕРґ СЃРѕСЃС‚РѕСЏРЅРёСЏ РїСЂРѕС†РµСЃСЃР° РІ С‚РµРєСЃС‚РѕРІСѓСЋ СЃС‚СЂРѕРєСѓ.
+ * @param process_state СЃРѕСЃС‚РѕСЏРЅРёРµ РїСЂРѕС†РµСЃСЃР° (ProcessState)
+ * @return СЃС‚СЂРѕРєР° "РўР Р•Р’РћР“Рђ" РёР»Рё "РќРћР РњРђ"
  */
 const char* get_state_name(ProcessState process_state)
 {
     if (process_state == STATE_ALARM)
     {
-        return "ТРЕВОГА";
+        return "РўР Р•Р’РћР“Рђ";
     }
 
-    return "НОРМА";
+    return "РќРћР РњРђ";
+}
+
+/**
+ * РџСЂРµРѕР±СЂР°Р·СѓРµС‚ РєРѕРґ СЃРѕСЃС‚РѕСЏРЅРёСЏ РїСЂРѕРіСЂР°РјРјС‹ РІ С‚РµРєСЃС‚РѕРІСѓСЋ СЃС‚СЂРѕРєСѓ.
+ * @param program_state СЃРѕСЃС‚РѕСЏРЅРёРµ РїСЂРѕРіСЂР°РјРјС‹ (ProgramState)
+ * @return С‚РµРєСЃС‚РѕРІРѕРµ РѕРїРёСЃР°РЅРёРµ СЃРѕСЃС‚РѕСЏРЅРёСЏ РїСЂРѕРіСЂР°РјРјС‹
+ */
+const char* get_program_state_name(ProgramState program_state)
+{
+    if (program_state == PROG_INIT)
+    {
+        return "РРќРР¦РРђР›РР—РђР¦РРЇ";
+    }
+    else if (program_state == PROG_RUN)
+    {
+        return "Р РђР‘РћРўРђ";
+    }
+
+    return "РљРћРќР•Р¦ (РћРЎРўРђРќРћР’)";
 }
