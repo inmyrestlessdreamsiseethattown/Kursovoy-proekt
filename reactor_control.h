@@ -1,6 +1,8 @@
 #ifndef REACTOR_CONTROL_H
 #define REACTOR_CONTROL_H
 
+#include "common.h"
+
 #define FLOW_MIN_DEFAULT 5.0
 #define FLOW_MAX_DEFAULT 70.0
 
@@ -41,6 +43,12 @@ typedef struct
     double x_max;
     int alarms_only;
 } ControlParams;
+
+typedef struct
+{
+    ControlParams params;
+    char output_filename[FILENAME_BUFFER_SIZE];
+} Settings;
 
 int is_valid_flow(double flow_rate, ControlParams params);
 double compute_indicator(double flow_rate);

@@ -1,87 +1,79 @@
-/* Отключает предупреждения MSVC о стандартных функциях ввода-вывода */
-#define _CRT_SECURE_NO_WARNINGS
-
+#include "common.h"
 #include <stdio.h>
-#include <string.h>
-
 #include "file_processing.h"
 #include "reactor_control.h"
 
 /**
  * Открывает входной (файл или stdin) и выходной потоки с обработкой ошибок.
- * @param input_filename имя входного файла ("-" или пустая строка для stdin)
+ * @param input_filename имя входного файла ("-" для чтения из stdin)
  * @param output_filename имя выходного файла
- * @param input_file указатель для сохранения дескриптора входного потока
- * @param output_file указатель для сохранения дескриптора выходного файла
- * @param is_stdin флаг: 1, если используется stdin, иначе 0
- * @return STATUS_OK при успехе или код ошибки (< 0)
+ * @return структура Streams с дескрипторами потоков и кодом статуса
  */
-int open_streams(const char* input_filename,
-    const char* output_filename,
-    FILE** input_file,
-    FILE** output_file,
-    int* is_stdin)
+Streams open_streams(const char* input_filename, const char* output_filename)
 {
-    *is_stdin = 0;
+    Streams streams = { NULL, NULL, 0, STATUS_OK };
 
-    if ((input_filename[0] == '\0') || (strcmp(input_filename, "-") == 0))
+    if ((input_filename[0] == '-') && (input_filename[1] == '\0'))
     {
-        *input_file = stdin;
-        *is_stdin = 1;
+        streams.in = stdin;
+        streams.is_stdin = 1;
     }
     else
     {
-        *input_file = fopen(input_filename, "r");
-        if (*input_file == NULL)
+        streams.in = fopen(input_filename, "r");
+        if (streams.in == NULL)
         {
             fprintf(stderr,
                 "Ошибка: не удалось открыть входной файл '%s'.\n",
                 input_filename);
-            return ERROR_OPEN_INPUT;
+            streams.status = ERROR_OPEN_INPUT;
+            return streams;
         }
     }
 
-    *output_file = fopen(output_filename, "w");
-    if (*output_file == NULL)
+    streams.out = fopen(output_filename, "w");
+    if (streams.out == NULL)
     {
         fprintf(stderr,
             "Ошибка: не удалось создать выходной файл '%s'.\n",
             output_filename);
-        if (!(*is_stdin))
+        if (!streams.is_stdin)
         {
-            fclose(*input_file);
+            fclose(streams.in);
+            streams.in = NULL;
         }
-        return ERROR_OPEN_OUTPUT;
+        streams.status = ERROR_OPEN_OUTPUT;
+        return streams;
     }
 
-    return STATUS_OK;
+    return streams;
 }
 
 /**
  * Обрабатывает одно измерение: вычисляет Q, определяет состояние,
  * выводит результат на экран и записывает в выходной файл (если передан).
- * @param line_number номер строки в файле (0 для ручного режима)
+ * @param record_number номер записи в потоке (0 для ручного режима)
  * @param flow_rate расход азота X, л/мин
  * @param params параметры оперативного контроля
  * @param output_file открытый выходной файл или NULL для ручного режима
  * @return состояние процесса (STATE_NORMAL или STATE_ALARM)
  */
-ProcessState process_single_measurement(int line_number,
+ProcessState process_single_measurement(int record_number,
     double flow_rate,
     ControlParams params,
     FILE* output_file)
 {
     double indicator_value = compute_indicator(flow_rate);
     ProcessState process_state = check_process_state(indicator_value, params);
-    int should_print = (line_number == 0) ||
+    int should_print = (record_number == 0) ||
         (!params.alarms_only) ||
         (process_state == STATE_ALARM);
 
     if (should_print)
     {
-        if (line_number > 0)
+        if (record_number > 0)
         {
-            printf("Строка %d | ", line_number);
+            printf("Запись %d | ", record_number);
         }
 
         if (process_state == STATE_ALARM)
@@ -105,7 +97,7 @@ ProcessState process_single_measurement(int line_number,
     {
         fprintf(output_file,
             "%d\t%.2f\t%.2f\t%s\n",
-            line_number,
+            record_number,
             flow_rate,
             indicator_value,
             get_state_name(process_state));
@@ -115,55 +107,29 @@ ProcessState process_single_measurement(int line_number,
 }
 
 /**
- * Выводит итоговую сводку по результатам потоковой обработки.
- * @param valid_records количество корректно обработанных записей
- * @param alarm_records количество зафиксированных тревог
- * @param output_filename имя файла, в который сохранены результаты
- */
-void print_summary(int valid_records,
-    int alarm_records,
-    const char* output_filename)
-{
-    printf("\nОбработка завершена. Обработано записей: %d, тревог: %d.\n",
-        valid_records, alarm_records);
-    printf("Результаты записаны в файл '%s'.\n", output_filename);
-}
-
-/**
- * Выполняет потоковое чтение показаний из файла или stdin, расчёт Q,
- * оперативный контроль и запись результатов в выходной файл.
- * @param input_filename имя входного файла ("-" или пустая строка для stdin)
- * @param output_filename имя выходного файла для записи отчёта
- * @param params параметры оперативного контроля
+ * Выполняет потоковое чтение показаний из файла или stdin через fscanf,
+ * расчёт Q, оперативный контроль и запись результатов в выходной файл.
+ * @param input_filename имя входного файла ("-" для stdin)
+ * @param settings текущие настройки программы и имя выходного файла
  * @return STATUS_OK при успехе или код ошибки (< 0)
  */
-int process_data_file(const char* input_filename,
-    const char* output_filename,
-    ControlParams params)
+int process_data_file(const char* input_filename, Settings settings)
 {
-    FILE* input_file = NULL;
-    FILE* output_file = NULL;
-    int is_stdin = 0;
-    int open_status;
-    char line_buffer[LINE_BUFFER_SIZE];
+    Streams streams = open_streams(input_filename, settings.output_filename);
     double flow_rate;
     ProcessState process_state;
-    int line_number = 0;
+    int scan_result;
+    int skip_char;
+    int record_number = 0;
     int valid_records = 0;
     int alarm_records = 0;
-    char extra_symbol;
 
-    open_status = open_streams(input_filename,
-        output_filename,
-        &input_file,
-        &output_file,
-        &is_stdin);
-    if (open_status != STATUS_OK)
+    if (streams.status != STATUS_OK)
     {
-        return open_status;
+        return streams.status;
     }
 
-    if (is_stdin)
+    if (streams.is_stdin)
     {
         printf("\n--- Потоковая обработка из stdin ---\n");
         printf("Вводите значения X по одному в строке (завершение: Ctrl+Z и Enter):\n");
@@ -174,48 +140,48 @@ int process_data_file(const char* input_filename,
     }
 
     printf("Параметры: Q0 = %.2f, dQ = %.2f, X в [%.1f..%.1f], режим: %s\n\n",
-        params.q0,
-        params.dq,
-        params.x_min,
-        params.x_max,
-        params.alarms_only ? "только тревоги" : "все записи");
+        settings.params.q0,
+        settings.params.dq,
+        settings.params.x_min,
+        settings.params.x_max,
+        settings.params.alarms_only ? "только тревоги" : "все записи");
 
-    fprintf(output_file,
+    fprintf(streams.out,
         "Параметры контроля: Q0 = %.2f, dQ = %.2f\n",
-        params.q0, params.dq);
-    fprintf(output_file, "Строка\tX\tQ\tСостояние\n");
+        settings.params.q0, settings.params.dq);
+    fprintf(streams.out, "Запись\tX\tQ\tСостояние\n");
 
-    while (fgets(line_buffer, sizeof(line_buffer), input_file) != NULL)
+    while ((scan_result = fscanf(streams.in, "%lf", &flow_rate)) != EOF)
     {
-        line_number++;
+        record_number++;
 
-        if ((line_buffer[0] == '\n') ||
-            (line_buffer[0] == '\r') ||
-            (line_buffer[0] == '\0'))
-        {
-            continue;
-        }
-
-        if (sscanf(line_buffer, "%lf %c", &flow_rate, &extra_symbol) != 1)
+        if (scan_result != 1)
         {
             fprintf(stderr,
-                "Строка %d: ошибка чтения (некорректная запись).\n",
-                line_number);
+                "Запись %d: ошибка чтения (некорректные данные).\n",
+                record_number);
+            while ((skip_char = fgetc(streams.in)) != '\n' &&
+                skip_char != EOF)
+            {
+            }
             continue;
         }
 
-        if (!is_valid_flow(flow_rate, params))
+        if (!is_valid_flow(flow_rate, settings.params))
         {
             fprintf(stderr,
-                "Строка %d: ошибка, X = %.2f вне диапазона [%.1f..%.1f].\n",
-                line_number, flow_rate, params.x_min, params.x_max);
+                "Запись %d: ошибка, X = %.2f вне диапазона [%.1f..%.1f].\n",
+                record_number,
+                flow_rate,
+                settings.params.x_min,
+                settings.params.x_max);
             continue;
         }
 
-        process_state = process_single_measurement(line_number,
+        process_state = process_single_measurement(record_number,
             flow_rate,
-            params,
-            output_file);
+            settings.params,
+            streams.out);
         valid_records++;
 
         if (process_state == STATE_ALARM)
@@ -224,13 +190,13 @@ int process_data_file(const char* input_filename,
         }
     }
 
-    if (!is_stdin)
+    if (!streams.is_stdin)
     {
-        fclose(input_file);
+        fclose(streams.in);
     }
-    fclose(output_file);
+    fclose(streams.out);
 
-    if (line_number == 0)
+    if (record_number == 0)
     {
         fprintf(stderr, "Ошибка: входной поток пуст.\n");
         return ERROR_EMPTY_FILE;
@@ -243,7 +209,9 @@ int process_data_file(const char* input_filename,
         return ERROR_NO_VALID_DATA;
     }
 
-    print_summary(valid_records, alarm_records, output_filename);
+    printf("\nОбработка завершена. Обработано записей: %d, тревог: %d.\n",
+        valid_records, alarm_records);
+    printf("Результаты записаны в файл '%s'.\n", settings.output_filename);
 
     return STATUS_OK;
 }

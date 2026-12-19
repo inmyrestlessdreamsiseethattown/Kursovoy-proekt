@@ -1,5 +1,4 @@
-/* Отключает предупреждения MSVC о стандартных функциях ввода-вывода */
-#define _CRT_SECURE_NO_WARNINGS
+#include "common.h"
 
 #include <math.h>
 
@@ -8,7 +7,7 @@
 /**
  * Проверяет, находится ли расход азота X в заданном допустимом диапазоне.
  * @param flow_rate расход азота, л/мин
- * @param params структура с параметрами контроля (включая x_min и x_max)
+ * @param params структура с параметрами контроля (x_min и x_max)
  * @return 1, если значение допустимо, иначе 0
  */
 int is_valid_flow(double flow_rate, ControlParams params)
@@ -72,12 +71,14 @@ ProcessState check_process_state(double indicator_value, ControlParams params)
  */
 const char* get_state_name(ProcessState process_state)
 {
-    if (process_state == STATE_ALARM)
+    switch (process_state)
     {
+    case STATE_ALARM:
         return "ТРЕВОГА";
+    case STATE_NORMAL:
+    default:
+        return "НОРМА";
     }
-
-    return "НОРМА";
 }
 
 /**
@@ -87,14 +88,14 @@ const char* get_state_name(ProcessState process_state)
  */
 const char* get_program_state_name(ProgramState program_state)
 {
-    if (program_state == PROG_INIT)
+    switch (program_state)
     {
+    case PROG_INIT:
         return "ИНИЦИАЛИЗАЦИЯ";
-    }
-    else if (program_state == PROG_RUN)
-    {
+    case PROG_RUN:
         return "РАБОТА";
+    case PROG_STOP:
+    default:
+        return "КОНЕЦ (ОСТАНОВ)";
     }
-
-    return "КОНЕЦ (ОСТАНОВ)";
 }
