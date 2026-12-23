@@ -1,7 +1,10 @@
-#include "common.h"
+#define _CRT_SECURE_NO_WARNINGS
+
 #include <stdio.h>
+
 #include "file_processing.h"
 #include "reactor_control.h"
+#include "statistics.h"
 
 /**
  * Открывает входной (файл или stdin) и выходной потоки с обработкой ошибок.
@@ -50,65 +53,66 @@ Streams open_streams(const char* input_filename, const char* output_filename)
 }
 
 /**
- * Обрабатывает одно измерение: вычисляет Q, определяет состояние,
- * выводит результат на экран и записывает в выходной файл (если передан).
- * @param record_number номер записи в потоке (0 для ручного режима)
- * @param flow_rate расход азота X, л/мин
- * @param params параметры оперативного контроля
- * @param output_file открытый выходной файл или NULL для ручного режима
- * @return состояние процесса (STATE_NORMAL или STATE_ALARM)
+ * Выводит результат обработки одной записи из файла/потока на экран.
+ * @param record_number порядковый номер записи во входном потоке
+ * @param m структура с результатами расчёта измерения
+ * @param params параметры оперативного контроля (включая фильтр alarms_only)
  */
-ProcessState process_single_measurement(int record_number,
-    double flow_rate,
-    ControlParams params,
-    FILE* output_file)
+void print_record_measurement(int record_number, Measurement m, ControlParams params)
 {
-    double indicator_value = compute_indicator(flow_rate);
-    ProcessState process_state = check_process_state(indicator_value, params);
-    int should_print = (record_number == 0) ||
-        (!params.alarms_only) ||
-        (process_state == STATE_ALARM);
-
-    if (should_print)
+    if (params.alarms_only && (m.state != STATE_ALARM))
     {
-        if (record_number > 0)
-        {
-            printf("Запись %d | ", record_number);
-        }
-
-        if (process_state == STATE_ALARM)
-        {
-            printf("X = %.2f | Q = %.2f | Состояние: %s (|Q - Q0| > %.2f)\n",
-                flow_rate,
-                indicator_value,
-                get_state_name(process_state),
-                params.dq);
-        }
-        else
-        {
-            printf("X = %.2f | Q = %.2f | Состояние: %s\n",
-                flow_rate,
-                indicator_value,
-                get_state_name(process_state));
-        }
+        return;
     }
 
-    if (output_file != NULL)
-    {
-        fprintf(output_file,
-            "%d\t%.2f\t%.2f\t%s\n",
-            record_number,
-            flow_rate,
-            indicator_value,
-            get_state_name(process_state));
-    }
+    printf("Запись %d | ", record_number);
+    print_manual_measurement(m, params);
+}
 
-    return process_state;
+/**
+ * Выводит результат одного измерения в ручном режиме на экран.
+ * @param m структура с результатами расчёта измерения
+ * @param params параметры оперативного контроля
+ */
+void print_manual_measurement(Measurement m, ControlParams params)
+{
+    if (m.state == STATE_ALARM)
+    {
+        printf("X = %.2f | Q = %.2f | Состояние: %s (|Q - Q0| > %.2f)\n",
+            m.flow_rate,
+            m.indicator_value,
+            get_state_name(m.state),
+            params.dq);
+    }
+    else
+    {
+        printf("X = %.2f | Q = %.2f | Состояние: %s\n",
+            m.flow_rate,
+            m.indicator_value,
+            get_state_name(m.state));
+    }
+}
+
+/**
+ * Записывает одно обработанное измерение в выходной файл отчёта.
+ * @param output_file открытый выходной файл
+ * @param record_number порядковый номер записи
+ * @param m структура с результатами расчёта измерения
+ */
+void write_measurement(FILE* output_file, int record_number, Measurement m)
+{
+    fprintf(output_file,
+        "%d\t%.2f\t%.2f\t%s\n",
+        record_number,
+        m.flow_rate,
+        m.indicator_value,
+        get_state_name(m.state));
 }
 
 /**
  * Выполняет потоковое чтение показаний из файла или stdin через fscanf,
- * расчёт Q, оперативный контроль и запись результатов в выходной файл.
+ * расчёт Q, накопление данных, оперативный контроль, запись отчёта
+ * и статистический анализ интервала Q[16..27].
  * @param input_filename имя входного файла ("-" для stdin)
  * @param settings текущие настройки программы и имя выходного файла
  * @return STATUS_OK при успехе или код ошибки (< 0)
@@ -116,13 +120,16 @@ ProcessState process_single_measurement(int record_number,
 int process_data_file(const char* input_filename, Settings settings)
 {
     Streams streams = open_streams(input_filename, settings.output_filename);
+    double q_values[MAX_RECORDS];
     double flow_rate;
-    ProcessState process_state;
+    Measurement measurement;
+    StatsResult stats;
     int scan_result;
     int skip_char;
     int record_number = 0;
     int valid_records = 0;
     int alarm_records = 0;
+    int stored_count;
 
     if (streams.status != STATUS_OK)
     {
@@ -178,13 +185,17 @@ int process_data_file(const char* input_filename, Settings settings)
             continue;
         }
 
-        process_state = process_single_measurement(record_number,
-            flow_rate,
-            settings.params,
-            streams.out);
+        measurement = evaluate_measurement(flow_rate, settings.params);
+        print_record_measurement(record_number, measurement, settings.params);
+        write_measurement(streams.out, record_number, measurement);
+
+        if (valid_records < MAX_RECORDS)
+        {
+            q_values[valid_records] = measurement.indicator_value;
+        }
         valid_records++;
 
-        if (process_state == STATE_ALARM)
+        if (measurement.state == STATE_ALARM)
         {
             alarm_records++;
         }
@@ -212,6 +223,10 @@ int process_data_file(const char* input_filename, Settings settings)
     printf("\nОбработка завершена. Обработано записей: %d, тревог: %d.\n",
         valid_records, alarm_records);
     printf("Результаты записаны в файл '%s'.\n", settings.output_filename);
+
+    stored_count = (valid_records < MAX_RECORDS) ? valid_records : MAX_RECORDS;
+    stats = compute_statistics(q_values, stored_count);
+    print_statistics(stats);
 
     return STATUS_OK;
 }

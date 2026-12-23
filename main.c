@@ -1,10 +1,11 @@
-#include "common.h"
+#define _CRT_SECURE_NO_WARNINGS
+
 #include <stdio.h>
 #include <locale.h>
+
 #include "reactor_control.h"
 #include "file_processing.h"
 #include "menu.h"
-#include "statistics.h"
 
 #define MENU_FILE_MODE 1
 #define MENU_MANUAL_MODE 2
@@ -15,17 +16,20 @@ int main(void)
 {
     Settings settings = create_default_settings();
     int menu_choice = 0;
+    int status;
     char input_filename[FILENAME_BUFFER_SIZE];
 
     setlocale(LC_ALL, ".UTF8");
+    setlocale(LC_NUMERIC, "C");
 
-    printf("[Состояние программы: %s]\n", get_program_state_name(PROG_INIT));
-    printf("Курсовой проект. Вариант 33\n");
-    printf("Мониторинг реактора: расход азота\n");
+    printf("[Состояние программы: %s]\n",
+        get_program_state_name(PROG_INIT));
+    printf("Курсовой проект. Мониторинг реактора: расход азота\n");
 
     while (menu_choice != MENU_EXIT)
     {
-        printf("\n[Состояние программы: %s]\n", get_program_state_name(PROG_RUN));
+        printf("\n[Состояние программы: %s]\n",
+            get_program_state_name(PROG_RUN));
         printf("%d. Обработка данных из файла (или stdin)\n", MENU_FILE_MODE);
         printf("%d. Ручной ввод одного значения X\n", MENU_MANUAL_MODE);
         printf("%d. Настройки (Q0=%.2f, dQ=%.2f, X=[%.1f..%.1f], вывод=%s, файл=%s)\n",
@@ -55,7 +59,13 @@ int main(void)
             if (scanf("%127s", input_filename) == 1)
             {
                 clear_input_buffer();
-                process_data_file(input_filename, settings);
+                status = process_data_file(input_filename, settings);
+                if (status != STATUS_OK)
+                {
+                    fprintf(stderr,
+                        "Обработка завершилась с кодом %d.\n",
+                        status);
+                }
             }
             else
             {
@@ -77,8 +87,8 @@ int main(void)
         }
     }
 
-    compute_statistics();
-    printf("\n[Состояние программы: %s]\n", get_program_state_name(PROG_STOP));
+    printf("\n[Состояние программы: %s]\n",
+        get_program_state_name(PROG_STOP));
 
     return 0;
 }

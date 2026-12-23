@@ -50,9 +50,17 @@ typedef struct
     char output_filename[FILENAME_BUFFER_SIZE];
 } Settings;
 
+typedef struct
+{
+    double flow_rate;
+    double indicator_value;
+    ProcessState state;
+} Measurement;
+
 int is_valid_flow(double flow_rate, ControlParams params);
 double compute_indicator(double flow_rate);
 ProcessState check_process_state(double indicator_value, ControlParams params);
+Measurement evaluate_measurement(double flow_rate, ControlParams params);
 const char* get_state_name(ProcessState process_state);
 const char* get_program_state_name(ProgramState program_state);
 

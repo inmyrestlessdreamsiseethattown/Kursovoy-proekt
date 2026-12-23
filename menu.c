@@ -1,4 +1,4 @@
-#include "common.h"
+#define _CRT_SECURE_NO_WARNINGS
 
 #include <stdio.h>
 
@@ -38,7 +38,7 @@ int read_double(const char* prompt, double* out_value)
 }
 
 /**
- * Создаёт структуру настроек со значениями по умолчанию для варианта 33.
+ * Создаёт структуру настроек со значениями по умолчанию.
  * @return структура Settings по умолчанию
  */
 Settings create_default_settings(void)
@@ -58,12 +58,13 @@ Settings create_default_settings(void)
 }
 
 /**
- * Запрашивает одно значение X с клавиатуры и вызывает обработку измерения.
+ * Запрашивает одно значение X с клавиатуры, выполняет расчёт и выводит результат.
  * @param params текущие параметры оперативного контроля
  */
 void run_manual_mode(ControlParams params)
 {
     double flow_rate;
+    Measurement measurement;
 
     printf("\nДопустимый диапазон X: %.1f..%.1f л/мин\n",
         params.x_min, params.x_max);
@@ -81,7 +82,8 @@ void run_manual_mode(ControlParams params)
         return;
     }
 
-    process_single_measurement(0, flow_rate, params, NULL);
+    measurement = evaluate_measurement(flow_rate, params);
+    print_manual_measurement(measurement, params);
 }
 
 /**
@@ -120,7 +122,8 @@ Settings configure_settings(Settings current_settings)
         {
             return current_settings;
         }
-        if (!read_double("Введите новое dQ (> 0): ", &val_b) || (val_b <= 0.0))
+        if (!read_double("Введите новое dQ (> 0): ", &val_b) ||
+            (val_b <= 0.0))
         {
             fprintf(stderr, "Ошибка: dQ должно быть больше 0.\n");
             return current_settings;
@@ -135,7 +138,8 @@ Settings configure_settings(Settings current_settings)
         {
             return current_settings;
         }
-        if (!read_double("Введите максимальное X: ", &val_b) || (val_b <= val_a))
+        if (!read_double("Введите максимальное X: ", &val_b) ||
+            (val_b <= val_a))
         {
             fprintf(stderr, "Ошибка: максимум должен быть больше минимума.\n");
             return current_settings;

@@ -1,5 +1,3 @@
-#include "common.h"
-
 #include <math.h>
 
 #include "reactor_control.h"
@@ -21,7 +19,7 @@ int is_valid_flow(double flow_rate, ControlParams params)
 }
 
 /**
- * Вычисляет нормированный показатель Q по кусочной формуле варианта 33.
+ * Вычисляет нормированный показатель Q по кусочной формуле.
  * @param flow_rate расход азота X, л/мин
  * @return вычисленное значение показателя Q
  */
@@ -62,6 +60,23 @@ ProcessState check_process_state(double indicator_value, ControlParams params)
     }
 
     return STATE_NORMAL;
+}
+
+/**
+ * Выполняет чистый расчёт показателя Q и определяет состояние процесса (без вывода).
+ * @param flow_rate расход азота X, л/мин
+ * @param params параметры оперативного контроля
+ * @return структура Measurement с X, Q и состоянием процесса
+ */
+Measurement evaluate_measurement(double flow_rate, ControlParams params)
+{
+    Measurement result;
+
+    result.flow_rate = flow_rate;
+    result.indicator_value = compute_indicator(flow_rate);
+    result.state = check_process_state(result.indicator_value, params);
+
+    return result;
 }
 
 /**

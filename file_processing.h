@@ -1,7 +1,9 @@
 #ifndef FILE_PROCESSING_H
 #define FILE_PROCESSING_H
+
 #include <stdio.h>
 #include "reactor_control.h"
+
 #define STATUS_OK 0
 #define ERROR_OPEN_INPUT -1
 #define ERROR_OPEN_OUTPUT -2
@@ -17,12 +19,9 @@ typedef struct
 } Streams;
 
 Streams open_streams(const char* input_filename, const char* output_filename);
-
-ProcessState process_single_measurement(int record_number,
-    double flow_rate,
-    ControlParams params,
-    FILE* output_file);
-
+void print_record_measurement(int record_number, Measurement m, ControlParams params);
+void print_manual_measurement(Measurement m, ControlParams params);
+void write_measurement(FILE* output_file, int record_number, Measurement m);
 int process_data_file(const char* input_filename, Settings settings);
 
 #endif
